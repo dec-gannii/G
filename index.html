@@ -82,20 +82,36 @@ $('.tiles').innerHTML=order.map(i=>'<a class="tile" href="#'+games[i][0]+'"><spa
 $('nav').innerHTML=order.map(i=>'<a href="#'+games[i][0]+'">'+games[i][1]+'</a>').join('');window.addEventListener('hashchange',go);go();
 let full=$('#full');if(!document.fullscreenEnabled)full.hidden=true;full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{full.hidden=true}};document.addEventListener('fullscreenchange',()=>full.textContent=document.fullscreenElement?'전체 화면 종료':'전체 화면');
 
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script>
 (async()=>{
 const PTS={stopwatch:1,quiz:1,memory:1,number:1,bingo:1,lotto:10};
+const HOST_UID='BTIfmP8qntQYWenMYQjn8pG0Zug2';
 function h(t,a={},...c){const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.startsWith('on'))e[k]=a[k];else e.setAttribute(k,a[k])}e.append(...c);return e}
 const sb=h('div',{id:'sb'});document.body.append(sb);
 const card=document.querySelector('.card'),aw=h('div',{id:'award'});card.append(aw);
-let db=null,uid=null,host=false,players=[],awards={},fin=null,open=false,pend={},nickEdit=false,rs={},finAt=0,finSc=null,shown='',dis=false;
-try{if(typeof claude!=='undefined'){db=await claude.use('db');const u=await claude.use('user');if(db&&u){uid=await u.id();host=await u.canEdit()}}}catch(e){}
-if(!db||!uid){sb.textContent='점수판은 공유 링크로 접속하고 로그인하면 사용할 수 있어요.';aw.hidden=true;return}
-if(host){const t=document.querySelector('.top-actions');t&&t.prepend(h('span',{class:'hb',title:'진행자 화면'},'👑 진행자'))}
+if(typeof firebase==='undefined'){sb.textContent='점수판을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.';aw.hidden=true;return}
+firebase.initializeApp({apiKey:'AIzaSyAgUMzJkC3ddFWGtDIPhpqBiLOLbBhRO4w',authDomain:'gameroom-cp2.firebaseapp.com',databaseURL:'https://gameroom-cp2-default-rtdb.firebaseio.com',projectId:'gameroom-cp2',appId:'1:603144441575:web:fcdb70b86577c2d24cdc42'});
+const auth=firebase.auth(),rdb=firebase.database();
+const db={
+ collection:n=>({onSnapshot:(cb,err)=>rdb.ref(n).on('value',s=>{const v=s.val()||{};cb({docs:Object.keys(v).map(k=>({id:k,data:()=>v[k]||{}}))})},err)}),
+ doc:p=>({set:d=>rdb.ref(p).set(d),delete:()=>rdb.ref(p).remove()})
+};
+let uid=null,host=false,players=[],awards={},open=false,pend={},nickEdit=false,rs={},shown='',dis=false,loginForm=false;
+function badge(){document.querySelectorAll('.hb').forEach(e=>e.remove());if(host){const t=document.querySelector('.top-actions');t&&t.prepend(h('span',{class:'hb',title:'진행자 화면'},'👑 진행자'))}}
+await new Promise(res=>{let first=true;auth.onAuthStateChanged(async u=>{
+ if(!u){try{await auth.signInAnonymously()}catch(e){sb.textContent='접속에 실패했어요. 잠시 후 다시 시도해 주세요.'}return}
+ uid=u.uid;host=uid===HOST_UID;badge();if(first){first=false;res()}else{pend={};draw()}
+})});
 const score=id=>Object.keys(awards).reduce((s,k)=>s+((awards[k]||[]).includes(id)?(PTS[k.split('_')[0]]||0):0),0);
 const ranked=()=>[...players].sort((a,b)=>score(b.id)-score(a.id)||a.nick.localeCompare(b.nick));
 const nick=id=>(players.find(p=>p.id===id)||{}).nick||'(알 수 없음)';
 const me=()=>players.find(p=>p.id===uid);
 const leaders=()=>{const r=ranked();return r.length?r.filter(p=>score(p.id)===score(r[0].id)):[]};
+const save=(p,d)=>p.then(d||(()=>{})).catch(()=>alert('저장하지 못했어요. 진행자 로그인 상태를 확인해 주세요.'));
 function popup(){
  const old=document.getElementById('pop'),L=leaders();
  if((games[active]||[])[0]!=='draw'){old&&old.remove();shown='';dis=false;return}
@@ -105,47 +121,49 @@ function popup(){
  const ov=h('div',{id:'pop',onclick:e=>{if(e.target===ov)close()}},h('div',{class:'pcard'},h('div',{class:'label'},'🏆 최종 우승자'),h('div',{class:'pname'},L.map(p=>p.nick).join(' · ')),h('p',{class:'desc'},(L.length>1?'공동 1위 · ':'')+score(L[0].id)+'점'),h('button',{class:'action',onclick:close},'확인')));
  document.body.append(ov);
 }
-const save=(p,d)=>p.then(d||(()=>{})).catch(()=>alert('저장하지 못했어요. 권한(편집 가능 여부)을 확인해 주세요.'));
 function draw(){
- sb.replaceChildren();
- if(fin&&fin.length)sb.append(h('div',{class:'win'},'🏆 최종 우승자: '+fin.map(nick).join(', ')));
- popup();
+ const ae=document.activeElement;
+ if(ae&&ae.tagName==='INPUT'&&sb.contains(ae)){popup();return}
+ sb.replaceChildren();popup();
+ if(loginForm){
+  const em=h('input',{type:'email',placeholder:'이메일',autocomplete:'username'}),pw=h('input',{type:'password',placeholder:'비밀번호',autocomplete:'current-password'});
+  const go=()=>{auth.signInWithEmailAndPassword(em.value.trim(),pw.value).then(()=>{loginForm=false;document.activeElement&&document.activeElement.blur();draw()}).catch(()=>alert('로그인에 실패했어요. 이메일과 비밀번호를 확인해 주세요.'))};
+  pw.onkeydown=e=>{if(e.key==='Enter')go()};
+  sb.append(h('div',{class:'desc',style:'margin:0 0 8px;font-size:15px'},'진행자 로그인'),h('div',{style:'display:flex;flex-direction:column;gap:8px;margin-bottom:8px'},em,pw),h('div',{class:'row',style:'border:0'},h('button',{class:'mini',onclick:()=>{loginForm=false;draw()}},'취소'),h('button',{class:'mini on',onclick:go},'로그인')));
+  return;
+ }
  const m=me();
  if(!m||nickEdit){
   const inp=h('input',{maxlength:'12',placeholder:'닉네임 (12자 이내)',value:m?m.nick:''});
-  const go=()=>{const v=inp.value.trim();if(!v)return;save(db.doc('players/'+uid).set({nick:v}),()=>{nickEdit=false})};
+  const go=()=>{const v=inp.value.trim();if(!v)return;inp.blur();save(db.doc('players/'+uid).set({nick:v}),()=>{nickEdit=false;draw()})};
   inp.onkeydown=e=>{if(e.key==='Enter')go()};
   sb.append(h('div',{class:'desc',style:'margin:0 0 8px;font-size:15px'},'게임에 쓸 닉네임을 입력해 주세요.'),h('div',{class:'row',style:'border:0'},inp,h('button',{class:'mini on',onclick:go},m?'변경':'입장')));
+  if(!host)sb.append(h('div',{class:'row',style:'border:0;justify-content:flex-end'},h('button',{class:'mini',onclick:()=>{loginForm=true;draw()}},'진행자 로그인')));
   return;
  }
  const r=ranked(),rank=r.findIndex(p=>p.id===uid)+1;
  sb.append(h('button',{class:'top',onclick:()=>{open=!open;draw()}},(host?'👑 ':'🏆 ')+m.nick+' · '+score(uid)+'점 · '+rank+'위 '+(open?'▾':'▴')));
  if(open){
   r.forEach((p,i)=>sb.append(h('div',{class:'row'},h('span',{},(i+1)+'. '+p.nick+(p.id===uid?' (나)':'')),h('b',{class:'score'},score(p.id)+'점'))));
-  sb.append(h('div',{class:'row',style:'border:0'},h('span',{class:'desc',style:'font-size:13px;margin:0'},players.length+'명 참가 중'),h('button',{class:'mini',onclick:()=>{nickEdit=true;draw()}},'닉네임 변경')));
+  sb.append(h('div',{class:'row',style:'border:0'},h('span',{class:'desc',style:'font-size:13px;margin:0'},players.length+'명 참가 중'),h('span',{style:'display:flex;gap:6px'},h('button',{class:'mini',onclick:()=>{nickEdit=true;draw()}},'닉네임 변경'),host?h('button',{class:'mini',onclick:()=>{auth.signOut()}},'로그아웃'):h('button',{class:'mini',onclick:()=>{loginForm=true;draw()}},'진행자 로그인'))));
  }
  drawAward();
 }
-function chips(sel,toggle){const w=h('div',{class:'chips'});ranked().forEach(p=>{const b=h('button',{class:'mini'+(sel.has(p.id)?' on':''),onclick:()=>toggle(p.id)},p.nick+' ('+score(p.id)+')');w.append(b)});return w}
+function chips(sel,toggle){const w=h('div',{class:'chips'});ranked().forEach(p=>w.append(h('button',{class:'mini'+(sel.has(p.id)?' on':''),onclick:()=>toggle(p.id)},p.nick+' ('+score(p.id)+')')));return w}
 function drawAward(){
  aw.replaceChildren();const key=(games[active]||[])[0];aw.hidden=true;
- if(!host||!key||!players.length)return;
- if(PTS[key]){
-  aw.hidden=false;const done=Object.keys(awards).filter(k=>k.startsWith(key+'_')).map(k=>+k.split('_')[1]);
-  const q=key==='quiz',lb=q?'문항 ':'라운드 ',n=q?3:Math.min(10,Math.max(rs[key+'n']||1,...done,1)),r=Math.min(rs[key]||1,n),rid=key+'_'+r;
-  const sel=pend[rid]||new Set(awards[rid]||[]);pend[rid]=sel;
-  const tabs=h('div',{class:'chips'});
-  for(let i=1;i<=n;i++)tabs.append(h('button',{class:'mini'+(i===r?' on':''),onclick:()=>{rs[key]=i;drawAward()}},lb+i+((awards[key+'_'+i]||[]).length?' ✓':'')));
-  if(!q&&n<10)tabs.append(h('button',{class:'mini',onclick:()=>{rs[key+'n']=n+1;rs[key]=n+1;drawAward()}},'+ 라운드 추가'));
-  aw.append(h('h3',{},lb+r+' 우승자 선택 (1인당 +'+PTS[key]+'점)'+(key==='lotto'?' · 1명만 선택, 공동이면 저장 없이 라운드 추가':'')),tabs,chips(sel,id=>{const had=sel.has(id);if(key==='lotto')sel.clear();had?sel.delete(id):sel.add(id);drawAward()}),
-   h('button',{class:'action',onclick:()=>save(db.doc('awards/'+rid).set({winners:[...sel]}),()=>{delete pend[rid]})},lb+r+' 점수 반영'));
- }else if(key==='draw'){
-  aw.hidden=true;
- }
+ if(!host||!key||!players.length||!PTS[key])return;
+ aw.hidden=false;const done=Object.keys(awards).filter(k=>k.startsWith(key+'_')).map(k=>+k.split('_')[1]);
+ const q=key==='quiz',lb=q?'문항 ':'라운드 ',n=q?3:Math.min(10,Math.max(rs[key+'n']||1,...done,1)),r=Math.min(rs[key]||1,n),rid=key+'_'+r;
+ const sel=pend[rid]||new Set(awards[rid]||[]);pend[rid]=sel;
+ const tabs=h('div',{class:'chips'});
+ for(let i=1;i<=n;i++)tabs.append(h('button',{class:'mini'+(i===r?' on':''),onclick:()=>{rs[key]=i;drawAward()}},lb+i+((awards[key+'_'+i]||[]).length?' ✓':'')));
+ if(!q&&n<10)tabs.append(h('button',{class:'mini',onclick:()=>{rs[key+'n']=n+1;rs[key]=n+1;drawAward()}},'+ 라운드 추가'));
+ aw.append(h('h3',{},lb+r+' 우승자 선택 (1인당 +'+PTS[key]+'점)'+(key==='lotto'?' · 1명만 선택, 공동이면 저장 없이 라운드 추가':'')),tabs,chips(sel,id=>{const had=sel.has(id);if(key==='lotto')sel.clear();had?sel.delete(id):sel.add(id);drawAward()}),
+  h('button',{class:'action',onclick:()=>save(db.doc('awards/'+rid).set({winners:[...sel]}),()=>{delete pend[rid]})},lb+r+' 점수 반영'));
 }
-db.collection('players').onSnapshot(s=>{players=s.docs.map(d=>({id:d.id,nick:String(d.data().nick||'')}));if(!nickEdit||!me())draw();else drawAward()},()=>{});
+db.collection('players').onSnapshot(s=>{players=s.docs.map(d=>({id:d.id,nick:String(d.data().nick||'')}));draw()},()=>{});
 db.collection('awards').onSnapshot(s=>{awards={};s.docs.forEach(d=>awards[d.id]=d.data().winners||[]);draw()},()=>{});
-db.doc('meta/final').onSnapshot(s=>{fin=s.exists?(s.data().winners||[]):null;finAt=s.exists?(s.data().at||0):0;finSc=s.exists?s.data().score:null;draw()},()=>{});
 window.addEventListener('hashchange',()=>setTimeout(draw,0));
 draw();
 })();
