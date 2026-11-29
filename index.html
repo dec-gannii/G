@@ -1550,9 +1550,9 @@
   }
 
   :root {
-    --hud: #2DD4BF;
-    --lime: #BEF264;
-    --violet: #4C1D95;
+    --hud: #2dd4bf;
+    --lime: #bef264;
+    --violet: #4c1d95;
     --night: #030712;
     --ice: var(--hud);
     --light: #effbfc;
@@ -2858,7 +2858,68 @@
   }
 </style>
 
-<body>
+<style>
+  /* Shared surfaces, account controls and draw results */
+  :root {
+    --panel: #091321;
+    --leader-fill: color-mix(in srgb, var(--lime) 12%, transparent);
+  }
+  body.entry-locked > :is(header, main, footer) { display: none }
+  #account-button {
+    position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+    width: 48px; height: 48px; z-index: 20; border-radius: 50%; border: 1px solid var(--edge);
+    background: var(--panel); color: var(--hud); cursor: pointer;
+    display: grid; place-items: center;
+  }
+  #account-button[hidden] { display: none }
+  #account-button:is(:hover,:focus-visible) { color: var(--lime); border-color: currentColor }
+  #account-button svg { width: 29px; height: 29px }
+  dialog#sb {
+    inset: 0; margin: auto; transform: none; height: fit-content;
+    max-height: 80dvh; width: min(480px, calc(100% - 32px)); text-align: left;
+  }
+  /* Entry dialog uses the game cards’ mint, violet and lime accents. */
+  dialog#sb:has(.entry-heading) {
+    --entry-neon: linear-gradient(110deg, var(--hud), #c7acff 54%, var(--lime));
+    padding: clamp(20px, 5vw, 32px);
+    border: 1px solid transparent;
+    background: radial-gradient(ellipse at top left, #2dd4bf1f, transparent 65%) padding-box,
+      linear-gradient(140deg, var(--panel) 30%, #201630) padding-box, var(--entry-neon) border-box;
+    box-shadow: 0 0 22px #2dd4bf26, 0 12px 48px #03071299;
+  }
+  #sb .entry-heading {
+    margin: 0 0 20px; text-align: center; color: var(--light);
+    font-size: clamp(18px, 4.6vw, 23px); font-weight: 800; line-height: 1.5;
+    word-break: keep-all; text-wrap: balance; text-shadow: 0 0 12px #2dd4bf52;
+  }
+  #sb:has(.entry-heading) .mini.on {
+    background: var(--entry-neon); color: var(--night); border-color: transparent; font-weight: 800;
+  }
+  #sb:has(.entry-heading) input:focus-visible { outline: 2px solid var(--hud); outline-offset: 2px }
+  #sb .account-fields { display: grid; gap: 10px }
+  #sb .account-fields input { width: 100% }
+  #sb h2 { margin: 0 0 12px; font-size: 21px }
+  #sb .account-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px }
+  #draw-ranking { margin-block: 20px; }
+  #draw-ranking table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+  #draw-ranking :is(td, th) { padding: 9px; text-align: center; border-bottom: 1px solid var(--edge) }
+  #draw-ranking :is(td, th):nth-child(2) { text-align: left; overflow-wrap: anywhere }
+  #draw-ranking tr.leader { background: var(--leader-fill); font-weight: 700 }
+</style>
+<body class="entry-locked">
+  <dialog id="sb" aria-label="참여자 메뉴">
+    <h2 class="entry-heading">🎮 닉네임을 입력하고 게임에 참여해 보세요! 🎮</h2>
+    <div class="account-fields">
+    <label for="entry-name">닉네임</label><input id="entry-name" maxlength="12" placeholder="닉네임 (12자 이내)">
+    <button class="mini on" disabled>입장</button><button class="mini" disabled>진행자 로그인</button>
+  </div></dialog>
+  <button type="button" id="account-button" aria-label="참여자 메뉴 열기" aria-haspopup="dialog" hidden>
+    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 11V7l3-3h5m8 0h5l3 3v4m0 10v4l-3 3h-5m-8 0H7l-3-3v-4" opacity=".65"/>
+      <circle cx="16" cy="12" r="3.7"/><path d="M9 23v-1a7 6 0 0 1 14 0v1z"/>
+    </svg>
+  </button>
+  <script>document.getElementById('sb').showModal()</script>
   <header>
     <a class="brand" href="#menu"><span class="mark" aria-hidden="true">👾</span>CP2 GAME ROOM</a>
     <div class="top-actions"><a class="home-link" href="#menu" hidden>← 게임 선택</a><button class="full" id="full">전체화면</button></div>
@@ -2882,6 +2943,13 @@
         <div id="screen" aria-live="polite"></div>
         <div class="buttons" id="buttons"></div>
       </div>
+      <section id="draw-ranking" hidden aria-label="전체 참여자 순위표">
+        <p class="desc">아래 순서대로 럭키드로우 추첨이 끝나면 1위에게는 추가 추첨 시간이 있습니다.</p>
+        <table aria-label="전체 참여자 순위표">
+          <thead><tr><th scope="col">순위</th><th scope="col">닉네임</th><th scope="col">점수</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
     </section>
   </main>
   <footer class="copy">© gannii</footer>
@@ -2918,6 +2986,7 @@
     const $ = s => document.querySelector(s), screenEl = $('#screen'), btn = $('#buttons'); let active, timer, frame; let canRun = false, visited = false, finished = false;
     const freshGame = () => ({ step: 0, q: 0, drawn: [], end: 0, start: 0, time: 0 });
     const state = games.map(freshGame);
+    const luckyDraw = {locked:false, ready:false, pending:false, start:null};
     const finishDialog = document.createElement('dialog');
     finishDialog.setAttribute('aria-labelledby', 'finish-title');
     finishDialog.innerHTML = '<span aria-hidden="true" style="font-size:48px">🥂</span><h2 id="finish-title">2026년, 모두 수고하셨습니다!</h2><p>오늘의 레크리에이션을 마칩니다.<br>함께해 주셔서 감사합니다.</p><button class="action">확인</button>';
@@ -2931,7 +3000,7 @@
       go();
     }
     function view(label, value, desc = '', cls = '') { screenEl.className = cls; screenEl.innerHTML = '<div class="label">' + label + '</div><div class="value">' + value + '</div>' + (desc ? '<p class="desc">' + desc + '</p>' : ''); btn.replaceChildren() }
-    function action(name, fn) { let b = document.createElement('button'); b.className = 'action'; b.textContent = name; b.onclick = () => { if (canRun) { fn(); render() } }; btn.append(b) }
+    function action(name, fn) { let b = document.createElement('button'); b.className = 'action'; b.textContent = name; b.onclick = () => { if (canRun) { fn(); render() } }; btn.append(b); return b }
     function nextItem(s) { s.q++; s.step = 0 } function reset(s) { s.q = 0; s.step = 0 }
     function timed(s, n, done) { let left = Math.ceil((s.end - Date.now()) / 1000); if (left <= 0) { s.step = done; render(); return } let el = $('#left'); if (el) el.textContent = left; timer = setTimeout(() => timed(s, n, done), Math.min(1000, Math.max(20, s.end - Date.now() - (left - 1) * 1000))) }
     function render() {
@@ -2963,6 +3032,12 @@
         return
       }
       if (active === 6) { const n = s.drawn; if (step === 0) { view('기본 5개 + 보너스 1개', '오늘 내 행운의 숫자는?', '1~20 중 서로 다른 번호 5개를 적어 주세요.'); action('당첨 번호 추첨', () => { s.drawn = lotteryNumbers(); s.step = 1 }) } else { view('추첨 결과', '<span class="lotto-line">' + n.slice(0, 5).map(v => '<span class="lotto-ball">' + v + '</span>').join('') + '<span class="plus">+</span><span class="lotto-ball bonus">' + n[5] + '</span></span>', '기본 번호 ' + n.slice(0, 5).join(' · ') + ' / 보너스 번호 ' + n[5]); action('새 추첨 준비', () => { s.step = 0; s.drawn = [] }) } return }
+      if (!luckyDraw.locked) {
+        view('경품 추첨', '한 사람에 한 번, 내 선물은?', '추첨을 시작하면 아래 순위가 확정돼요.');
+        const start = action('럭키드로우 추첨', () => luckyDraw.start?.());
+        start.disabled = !luckyDraw.ready || luckyDraw.pending;
+        return;
+      }
       view('경품 추첨', step ? '마지막 한 번은 1위에게!' : '한 사람에 한 번, 내 선물은?', step ? '최종 1위가 마지막 경품을 뽑아 주세요.' : '참가자 모두 차례로 경품을 뽑아 주세요.'); if (step) action('추가 추첨 완료', () => finishDialog.showModal()); else action('1위 추가 추첨', () => s.step = 1)
     }
     function go() { clearTimeout(timer); cancelAnimationFrame(frame); let route = location.hash.slice(1) || document.body.dataset.route || 'menu'; active = games.findIndex(x => x[0] === route); const home = active < 0; $('#menu').hidden = !home; $('.card').hidden = home; $('nav').hidden = home; $('.home-link').hidden = home; if (active !== 5) finishDialog.close(); if (home) { if (visited) { state.forEach((_, i) => state[i] = freshGame()); window.dispatchEvent(new Event('menu-reset')); $('.menu-head h1').textContent = finished ? '모든 레크레이션이 종료되었습니다.' : '다음 게임은 어떤 것을 해볼까요?' } document.title = 'CP2 GAME ROOM'; return } visited = true; let g = games[active]; $('.intro h1').textContent = g[1]; document.title = g[1] + ' · CP2 GAME ROOM'; $('ol').innerHTML = g[2].map((x, i) => '<li>' + (g[0] === 'lotto' && i === 2 ? x.replaceAll('10점', '<strong class="score">10점</strong>') : x) + '</li>').join(''); $('.art').hidden = false; $('.art').src = images[active]; document.querySelectorAll('nav a').forEach(a => a.hash === '#' + route ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); render() }
@@ -2985,67 +3060,140 @@
       const PTS = { stopwatch: 1, quiz: 1, memory: 1, number: 1, bingo: 1, lotto: 10 };
       const HOST_UID = 'BTIfmP8qntQYWenMYQjn8pG0Zug2';
       function h(t, a = {}, ...c) { const e = document.createElement(t); for (const k in a) { if (k === 'class') e.className = a[k]; else if (k.startsWith('on')) e[k] = a[k]; else e.setAttribute(k, a[k]) } e.append(...c); return e }
-      const sb = h('div', { id: 'sb' }); document.body.append(sb);
+      const sb = $('#sb'), accountButton = $('#account-button'), ranking = $('#draw-ranking');
+      sb.oncancel = event => { if (document.body.classList.contains('entry-locked')) event.preventDefault() };
+      const entryHeading = sb.querySelector('.entry-heading');
+      const typedName = () => sb.querySelector('#entry-name')?.value || '';
+      function showError(message) {
+        sb.replaceChildren(h('p', {}, message), h('button', {class:'mini', onclick:()=>location.reload()}, '다시 시도'));
+        if (!sb.open) sb.showModal();
+      }
       const card = document.querySelector('.card'), aw = h('div', { id: 'award' }); card.append(aw);
-      if (typeof firebase === 'undefined') { sb.textContent = '점수판을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'; aw.hidden = true; return }
+      if (!window.firebase?.auth || !window.firebase?.database) { showError('점수판을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); aw.hidden = true; return }
       firebase.initializeApp({ apiKey: 'AIzaSyAgUMzJkC3ddFWGtDIPhpqBiLOLbBhRO4w', authDomain: 'gameroom-cp2.firebaseapp.com', databaseURL: 'https://gameroom-cp2-default-rtdb.firebaseio.com', projectId: 'gameroom-cp2', appId: '1:603144441575:web:fcdb70b86577c2d24cdc42' });
       const auth = firebase.auth(), rdb = firebase.database();
-      const db = {
-        collection: n => ({ onSnapshot: (cb, err) => rdb.ref(n).on('value', s => { const v = s.val() || {}; cb({ docs: Object.keys(v).map(k => ({ id: k, data: () => v[k] || {} })) }) }, err) }),
-        doc: p => ({ set: d => rdb.ref(p).set(d), delete: () => rdb.ref(p).remove() })
-      };
       let uid = null, host = false, players = [], awards = {}, open = false, pend = {}, nickEdit = false, rs = {}, shown = '', dis = false, loginForm = false;
+      let playersReady = false, awardsReady = false, account = null, snapshot = null, loginPending = false;
+      const snapshotKey = '_drawStandings';
+      sb.onclose = () => { open = nickEdit = loginForm = false };
+      accountButton.onclick = () => { open = true; draw(); if (!sb.open) sb.showModal() };
       function badge() { document.querySelectorAll('.hb').forEach(e => e.remove()); if (host) { const t = document.querySelector('.top-actions'); t && t.prepend(h('span', { class: 'hb', title: '진행자 화면' }, '👑 진행자')) } }
       await new Promise(res => {
         let first = true; auth.onAuthStateChanged(async u => {
-          if (!u) { host = false; uid = null; setRole(false); aw.hidden = true; aw.replaceChildren(); sb.replaceChildren(); badge(); try { await auth.signInAnonymously() } catch (e) { sb.textContent = '접속에 실패했어요. 잠시 후 다시 시도해 주세요.' } return }
-          uid = u.uid; host = uid === HOST_UID; setRole(host); if (!host) { aw.hidden = true; aw.replaceChildren() } badge(); if (first) { first = false; res() } else { pend = {}; draw() }
+          if (!u) { host = false; uid = account = null; document.body.classList.add('entry-locked'); accountButton.hidden = true;
+            if (!sb.open) sb.showModal(); setRole(false); aw.hidden = true; aw.replaceChildren(); badge(); try { await auth.signInAnonymously() } catch (e) { showError('접속에 실패했어요. 잠시 후 다시 시도해 주세요.') } return }
+          account = u; uid = u.uid; host = uid === HOST_UID; setRole(host); if (!host) { aw.hidden = true; aw.replaceChildren() } badge(); if (first) { first = false; res() } else { pend = {}; draw() }
         })
       });
       const score = id => Object.keys(awards).reduce((s, k) => s + ((awards[k] || []).includes(id) ? (PTS[k.split('_')[0]] || 0) : 0), 0);
-      const ranked = () => [...players].sort((a, b) => score(b.id) - score(a.id) || a.nick.localeCompare(b.nick));
-      const nick = id => (players.find(p => p.id === id) || {}).nick || '(알 수 없음)';
+      const ranked = () => [...players].sort((a, b) => score(b.id) - score(a.id) || a.nick.localeCompare(b.nick, 'ko') || a.id.localeCompare(b.id));
       const me = () => players.find(p => p.id === uid);
-      const leaders = () => { const r = ranked(); return r.length ? r.filter(p => score(p.id) === score(r[0].id)) : [] };
       const save = (p, d) => p.then(d || (() => { })).catch(() => alert('저장하지 못했어요. 진행자 로그인 상태를 확인해 주세요.'));
-      function resetScores() { if (!confirm('모든 게임의 점수를 초기화할까요?')) return; save(rdb.ref('awards').remove(), () => { pend = {} }) }
-      function resetPlayers() { if (!confirm('모든 참가자의 접속 기록(닉네임)과 점수를 초기화할까요?\n참가자는 닉네임을 다시 입력해야 해요.)')) return; const gone = {}; players.filter(x => x.id !== HOST_UID).forEach(x => gone[x.id] = null); save(Promise.all([Object.keys(gone).length ? rdb.ref('players').update(gone) : Promise.resolve(), rdb.ref('awards').remove()]), () => { pend = {}; open = false }) }
+      function resetScores() { if (!confirm('모든 게임의 점수를 초기화할까요?')) return; const changes = Object.fromEntries(Object.keys(awards).map(key => [key, null])); save(rdb.ref('awards').update(changes), () => { pend = {} }) }
+      function resetPlayers() { if (!confirm('모든 참가자의 접속 기록(닉네임)과 점수를 초기화할까요?\n확정된 추첨 순위도 삭제되며 참가자는 닉네임을 다시 입력해야 해요.')) return; const changes = {awards:null}; players.forEach(p => changes['players/'+p.id] = null); save(rdb.ref().update(changes), () => { pend = {}; open = false }) }
+      const currentRows = () => ranked().map(p => ({id:p.id, nick:p.nick, points:score(p.id)}));
+      luckyDraw.start = async () => {
+        if (!host || !playersReady || !awardsReady || !luckyDraw.ready || luckyDraw.pending || snapshot || games[active]?.[0] !== 'draw') return;
+        luckyDraw.pending = true;
+        const rows = currentRows();
+        try {
+          await rdb.ref('awards/'+snapshotKey).transaction(current =>
+            current?.confirmed === true ? undefined : {confirmed:true, rows}, undefined, false);
+        } catch {
+          alert('순위를 확정하지 못했어요. 연결 상태를 확인한 뒤 추첨 버튼을 다시 눌러 주세요.');
+        } finally {
+          luckyDraw.pending = false;
+          if (games[active]?.[0] === 'draw') render();
+        }
+      };
+      function drawRanking() {
+        luckyDraw.ready = host && playersReady && awardsReady && players.length > 0;
+        luckyDraw.locked = !!snapshot;
+        ranking.hidden = games[active]?.[0] !== 'draw';
+        if (ranking.hidden) return;
+        if (!awardsReady) {
+          ranking.querySelector('tbody').replaceChildren(h('tr', {}, h('td', {colspan:3}, '점수를 확인하고 있어요.')));
+          return;
+        }
+        render();
+        const rows = snapshot ? Object.values(snapshot.rows || {}) : currentRows();
+        rows.sort((a,b) => b.points - a.points || a.nick.localeCompare(b.nick,'ko') || a.id.localeCompare(b.id));
+        const body = ranking.querySelector('tbody');
+        let rank = 0;
+        body.replaceChildren(...rows.map((p,i) => {
+          if (!i || rows[i-1].points !== p.points) rank = i+1;
+          return h('tr', {class:rank===1?'leader':''}, h('td',{},rank+'위'), h('td',{},(rank===1?'🏆 ':'')+p.nick), h('td',{},p.points+'점'));
+        }));
+        if (!rows.length) body.append(h('tr',{},h('td',{colspan:3},'등록된 참여자가 없습니다.')));
+      }
       function popup() {
-        const old = document.getElementById('pop'), L = leaders();
+        const old = document.getElementById('pop');
+        const rows = snapshot ? Object.values(snapshot.rows || {}).sort((a,b)=>b.points-a.points || a.nick.localeCompare(b.nick,'ko')) : [];
+        const L = rows.filter(p=>p.points===rows[0].points);
         if (!host || (games[active] || [])[0] !== 'draw') { old && old.remove(); shown = ''; dis = false; return }
-        if (dis || !L.length || score(L[0].id) < 1) return;
-        const k = L.map(p => p.id + nick(p.id)).join(',') + '|' + score(L[0].id); if (shown === k && old) return; shown = k; old && old.remove();
+        if (dis || !L.length || L[0].points < 1) { old?.remove(); return }
+        const k = L.map(p => p.id + p.nick).join(',') + '|' + L[0].points; if (shown === k && old) return; shown = k; old && old.remove();
         const close = () => { dis = true; ov.remove() };
-        const ov = h('div', { id: 'pop', onclick: e => { if (e.target === ov) close() } }, h('div', { class: 'pcard' }, h('div', { class: 'label' }, '🏆 최종 우승자 🏆'), h('div', { class: 'pname' }, L.map(p => p.nick).join(' · ')), h('p', { class: 'desc' }, (L.length > 1 ? '공동 1위 · ' : '') + score(L[0].id) + '점'), h('button', { class: 'action', onclick: close }, '확인')));
+        const ov = h('div', { id: 'pop', onclick: e => { if (e.target === ov) close() } }, h('div', { class: 'pcard' }, h('div', { class: 'label' }, '🏆 최종 우승자 🏆'), h('div', { class: 'pname' }, L.map(p => p.nick).join(' · ')), h('p', { class: 'desc' }, (L.length > 1 ? '공동 1위 · ' : '') + L[0].points + '점'), h('button', { class: 'action', onclick: close }, '확인')));
         document.body.append(ov);
       }
       function draw() {
-        const ae = document.activeElement;
-        if (ae && ae.tagName === 'INPUT' && sb.contains(ae)) { popup(); return }
-        sb.replaceChildren(); popup();
+        if (!uid || !playersReady) return;
+        const m = me(), admitted = host || !!m;
+        document.body.classList.toggle('entry-locked', !admitted);
+        accountButton.hidden = !admitted;
+        if (!admitted && !sb.open) sb.showModal();
+        if (admitted && !open && !loginForm && !nickEdit && sb.open) sb.close();
+        drawRanking(); popup(); drawAward();
+        const mode = loginForm ? 'login' : (!admitted || nickEdit) ? 'nickname' : 'profile';
+        if (sb.dataset.mode === mode && mode !== 'profile' && sb.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+        const draft = typedName();
+        sb.dataset.mode = mode;
+        sb.replaceChildren();
+        const button = (label, fn, primary=false) => h('button',{type:'button',class:primary?'mini on':'mini',onclick:fn},label);
+        const fields = h('div',{class:'account-fields'});
+        const actions = h('div',{class:'account-actions'});
+        const close = () => { open = loginForm = nickEdit = false; sb.close() };
+        const login = () => { loginForm=true; draw() };
         if (loginForm) {
-          const em = h('input', { type: 'email', placeholder: '이메일', autocomplete: 'username' }), pw = h('input', { type: 'password', placeholder: '비밀번호', autocomplete: 'current-password' });
-          const go = () => { auth.signInWithEmailAndPassword(em.value.trim(), pw.value).then(() => { loginForm = false; document.activeElement && document.activeElement.blur(); draw() }).catch(() => alert('로그인에 실패했어요. 이메일과 비밀번호를 확인해 주세요.')) };
-          pw.onkeydown = e => { if (e.key === 'Enter') go() };
-          sb.append(h('div', { class: 'desc', style: 'margin:0 0 8px;font-size:15px' }, '진행자 로그인'), h('div', { style: 'display:flex;flex-direction:column;gap:8px;margin-bottom:8px' }, em, pw), h('div', { class: 'row', style: 'border:0' }, h('button', { class: 'mini', onclick: () => { loginForm = false; draw() } }, '취소'), h('button', { class: 'mini on', onclick: go }, '로그인')));
-          return;
+          const email = h('input',{type:'email',autocomplete:'username',placeholder:'이메일','aria-label':'이메일'});
+          const password = h('input',{type:'password',autocomplete:'current-password',placeholder:'비밀번호','aria-label':'비밀번호'});
+          const submit = async () => {
+            if (loginPending) return;
+            loginPending=true;
+            try {
+              const {user} = await auth.signInWithEmailAndPassword(email.value.trim(),password.value);
+              if (user.uid !== HOST_UID) {
+                const fallback = String(user.displayName || '참여자').slice(0,12);
+                await rdb.ref('players/'+user.uid).transaction(record=>record?.nick ? record : {nick:fallback});
+              }
+              loginForm=open=false; draw();
+            } catch { alert('로그인하지 못했어요. 계정 정보와 연결 상태를 확인해 주세요.') }
+            finally {loginPending=false}
+          };
+          password.onkeydown = e => { if (e.key==='Enter') submit() };
+          fields.append(email,password);
+          actions.append(button('취소',()=>{loginForm=false;draw()}),button('로그인',submit,true));
+          sb.append(h('h2',{},'계정 로그인'),fields,actions);
+        } else if (!admitted || nickEdit) {
+          const input=h('input',{id:'entry-name',maxlength:12,placeholder:'닉네임 (12자 이내)',value:draft || m?.nick || ''});
+          const submit=()=>{const nick=input.value.trim(); if (!nick) { input.focus();return }
+            save(rdb.ref('players/'+uid).set({nick}),()=>{nickEdit=false;draw()})};
+          input.onkeydown=e=>{if(e.key==='Enter' && !e.isComposing) submit()};
+          fields.append(h('label',{for:'entry-name'},'닉네임'),input,button(m?'변경':'입장',submit,true));
+          if (!m) fields.append(button('진행자 로그인',login));
+          else actions.append(button('닫기',close));
+          if (!admitted) sb.append(entryHeading);
+          sb.append(fields,actions); input.focus();
+        } else if (open) {
+          const rows=ranked(), rank=rows.findIndex(p=>p.id===uid)+1;
+          sb.append(h('h2',{},host?'👑 진행자 · 참가자 '+players.length+'명':m.nick+' · '+score(uid)+'점 · '+rank+'위'));
+          rows.forEach((p,i)=>sb.append(h('div',{class:'row'},h('span',{},(i+1)+'. '+p.nick+(p.id===uid?' (나)':'')),h('b',{class:'score'},score(p.id)+'점'))));
+          if (host) actions.append(button('점수 초기화',resetScores),button('접속 기록 초기화',resetPlayers));
+          else actions.append(button('닉네임 변경',()=>{nickEdit=true;draw()}),button('진행자 로그인',login));
+          if (host || !account.isAnonymous) actions.append(button('로그아웃',()=>{close();auth.signOut()}));
+          actions.append(button('닫기',close)); sb.append(actions);
         }
-        const m = me();
-        if (!host && (!m || nickEdit)) {
-          const inp = h('input', { maxlength: '12', placeholder: '닉네임 (12자 이내)', value: m ? m.nick : '' });
-          const go = () => { const v = inp.value.trim(); if (!v) return; inp.blur(); save(db.doc('players/' + uid).set({ nick: v }), () => { nickEdit = false; draw() }) };
-          inp.onkeydown = e => { if (e.key === 'Enter') go() };
-          sb.append(h('div', { class: 'desc', style: 'margin:0 0 8px;font-size:15px' }, '오늘 점수판에 올릴 이름은?'), h('div', { class: 'row', style: 'border:0' }, inp, h('button', { class: 'mini on', onclick: go }, m ? '변경' : '입장')));
-          if (!host) sb.append(h('div', { class: 'row', style: 'border:0;justify-content:flex-end' }, h('button', { class: 'mini', onclick: () => { loginForm = true; draw() } }, '진행자 로그인')));
-          return;
-        }
-        const r = ranked(), rank = r.findIndex(p => p.id === uid) + 1;
-        sb.append(h('button', { class: 'top', onclick: () => { open = !open; draw() } }, (host ? '👑 진행자 · 참가자 ' + players.length + '명' : '🏆 ' + m.nick + ' · ' + score(uid) + '점 · ' + rank + '위') + ' ' + (open ? '▾' : '▴')));
-        if (open) {
-          r.forEach((p, i) => sb.append(h('div', { class: 'row' }, h('span', {}, (i + 1) + '. ' + p.nick + (p.id === uid ? ' (나)' : '')), h('b', { class: 'score' }, score(p.id) + '점'))));
-          sb.append(h('div', { class: 'row', style: 'border:0;flex-wrap:wrap' }, h('span', { class: 'desc', style: 'font-size:13px;margin:0' }, players.length + '명 참가 중'), h('span', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, ...(host ? [h('button', { class: 'mini', onclick: resetScores }, '점수 초기화'), h('button', { class: 'mini', onclick: resetPlayers }, '접속 기록 초기화'), h('button', { class: 'mini', onclick: () => { auth.signOut() } }, '로그아웃')] : [h('button', { class: 'mini', onclick: () => { nickEdit = true; draw() } }, '닉네임 변경'), h('button', { class: 'mini', onclick: () => { loginForm = true; draw() } }, '진행자 로그인')]))));
-        }
-        drawAward();
       }
       function chips(sel, toggle) { const w = h('div', { class: 'chips' }); ranked().forEach(p => w.append(h('button', { class: 'mini' + (sel.has(p.id) ? ' on' : ''), onclick: () => toggle(p.id) }, p.nick + ' (' + score(p.id) + ')'))); return w }
       function drawAward() {
@@ -3058,11 +3206,30 @@
         for (let i = 1; i <= n; i++)tabs.append(h('button', { class: 'mini' + (i === r ? ' on' : ''), onclick: () => { rs[key] = i; drawAward() } }, lb + i + ((awards[key + '_' + i] || []).length ? ' ✓' : '')));
         if (!q && n < 10) tabs.append(h('button', { class: 'mini', onclick: () => { rs[key + 'n'] = n + 1; rs[key] = n + 1; drawAward() } }, '+ 라운드 추가'));
         aw.append(h('h3', {}, lb + r + ' 우승자 선택 (1인당 +' + PTS[key] + '점)' + (key === 'lotto' ? ' · 1명만 선택, 공동이면 저장 없이 라운드 추가' : '')), tabs, chips(sel, id => { const had = sel.has(id); if (key === 'lotto') sel.clear(); had ? sel.delete(id) : sel.add(id); drawAward() }),
-          h('button', { class: 'action', onclick: () => save(db.doc('awards/' + rid).set({ winners: [...sel] }), () => { delete pend[rid] }) }, lb + r + ' 우승자 확정'));
+          h('button', { class: 'action', onclick: () => save(rdb.ref('awards/' + rid).set({ winners: [...sel] }), () => { delete pend[rid] }) }, lb + r + ' 우승자 확정'));
       }
-      db.collection('players').onSnapshot(s => { players = s.docs.filter(d => d.id !== HOST_UID).map(d => ({ id: d.id, nick: String(d.data().nick || '') })); draw() }, () => { });
-      db.collection('awards').onSnapshot(s => { awards = {}; s.docs.forEach(d => awards[d.id] = d.data().winners || []); draw() }, () => { });
-      window.addEventListener('menu-reset', () => { pend = {}; rs = {} }); window.addEventListener('hashchange', () => setTimeout(draw, 0));
+      rdb.ref('players').on('value', result => {
+        playersReady = true;
+        players = Object.entries(result.val() || {})
+          .filter(([id, record]) => id !== HOST_UID && record?.nick)
+          .map(([id, record]) => ({id, nick: String(record.nick)}));
+        draw();
+      }, () => showError('참여자 정보를 불러오지 못했어요. 연결 상태를 확인해 주세요.'));
+      rdb.ref('awards').on('value', result => {
+        awardsReady = true;
+        const records = result.val() || {};
+        snapshot = records[snapshotKey]?.confirmed === true ? records[snapshotKey] : null;
+        awards = Object.fromEntries(Object.entries(records)
+          .filter(([key]) => key !== snapshotKey)
+          .map(([key, record]) => [key, record.winners || []]));
+        draw();
+      }, () => {
+        awardsReady = false;
+        luckyDraw.ready = false;
+        if (games[active]?.[0] === 'draw') render();
+        ranking.querySelector('tbody').replaceChildren(h('tr', {}, h('td', {colspan:3}, '점수를 불러오지 못했어요.')));
+      });
+      window.addEventListener('menu-reset', () => { pend = {}; rs = {} }); window.addEventListener('hashchange', draw);
       draw();
     })();
   </script>
