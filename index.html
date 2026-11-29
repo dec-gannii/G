@@ -137,7 +137,7 @@ const me=()=>players.find(p=>p.id===uid);
 const leaders=()=>{const r=ranked();return r.length?r.filter(p=>score(p.id)===score(r[0].id)):[]};
 const save=(p,d)=>p.then(d||(()=>{})).catch(()=>alert('저장하지 못했어요. 진행자 로그인 상태를 확인해 주세요.'));
 function resetScores(){if(!confirm('모든 게임의 점수를 초기화할까요?\n참가자 닉네임은 유지돼요.'))return;save(rdb.ref('awards').remove(),()=>{pend={}})}
-function resetPlayers(){if(!confirm('모든 참가자의 접속 기록(닉네임)과 점수를 초기화할까요?\n참가자는 닉네임을 다시 입력해야 해요.'))return;save(Promise.all([rdb.ref('players').remove(),rdb.ref('awards').remove()]),()=>{pend={};open=false})}
+function resetPlayers(){if(!confirm('모든 참가자의 접속 기록(닉네임)과 점수를 초기화할까요?\n참가자는 닉네임을 다시 입력해야 해요.\n(진행자 로그인은 유지돼요)'))return;const gone={};players.filter(x=>x.id!==HOST_UID).forEach(x=>gone[x.id]=null);save(Promise.all([Object.keys(gone).length?rdb.ref('players').update(gone):Promise.resolve(),rdb.ref('awards').remove()]),()=>{pend={};open=false})}
 function popup(){
  const old=document.getElementById('pop'),L=leaders();
  if((games[active]||[])[0]!=='draw'){old&&old.remove();shown='';dis=false;return}
