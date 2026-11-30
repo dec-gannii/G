@@ -86,7 +86,7 @@ function render() {
   }
   view('경품 추첨', step ? '마지막 한 번은 1위에게!' : '한 사람에 한 번, 내 선물은?', step ? '최종 1위가 마지막 경품을 뽑아 주세요.' : '참가자 모두 차례로 경품을 뽑아 주세요.'); if (step) action('추가 추첨 완료', () => finishDialog.showModal()); else action('1위 추가 추첨', () => s.step = 1)
 }
-function go() { clearTimeout(timer); cancelAnimationFrame(frame); let route = location.hash.slice(1) || document.body.dataset.route || 'menu'; active = games.findIndex(x => x[0] === route); const home = active < 0; $('#menu').hidden = !home; $('.card').hidden = home; $('nav').hidden = home; $('.home-link').hidden = home; if (active !== 5) finishDialog.close(); if (home) { if (visited) { state.forEach((_, i) => state[i] = freshGame()); window.dispatchEvent(new Event('menu-reset')); $('.menu-head h1').textContent = finished ? '모든 레크레이션이 종료되었습니다.' : '다음 게임은 어떤 것을 해볼까요?' } document.title = 'CP2 GAME ROOM'; return } visited = true; let g = games[active]; $('.intro h1').textContent = g[1]; document.title = g[1] + ' · CP2 GAME ROOM'; $('ol').innerHTML = g[2].map((x, i) => '<li>' + (g[0] === 'lotto' && i === 2 ? x.replaceAll('10점', '<strong class="score">10점</strong>') : x) + '</li>').join(''); $('.art').hidden = false; $('.art').src = images[active]; document.querySelectorAll('nav a').forEach(a => a.hash === '#' + route ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); render() }
+function go() { clearTimeout(timer); cancelAnimationFrame(frame); let route = location.hash.slice(1) || document.body.dataset.route || 'menu'; active = games.findIndex(x => x[0] === route); const home = active < 0; $('#menu').hidden = !home; $('.card').hidden = home; $('nav').hidden = home; $('.home-link').hidden = home; if (active !== 5) finishDialog.close(); if (home) { if (visited) { state.forEach((_, i) => state[i] = freshGame()); window.dispatchEvent(new Event('menu-reset')); $('.menu-head h1').textContent = finished ? '모든 레크레이션이 종료되었습니다.' : '다음은 어떤 게임을 할까요?' } document.title = 'CP2 GAME ROOM'; return } visited = true; let g = games[active]; $('.intro h1').textContent = g[1]; document.title = g[1] + ' · CP2 GAME ROOM'; $('ol').innerHTML = g[2].map((x, i) => '<li>' + (g[0] === 'lotto' && i === 2 ? x.replaceAll('10점', '<strong class="score">10점</strong>') : x) + '</li>').join(''); $('.art').hidden = false; $('.art').src = images[active]; document.querySelectorAll('nav a').forEach(a => a.hash === '#' + route ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); render() }
 const ICON = gameArtwork();
 games.forEach(([k], i) => { images[i] = URL.createObjectURL(new Blob([ICON[k]], { type: 'image/svg+xml' })) });
 const order = [0, 1, 2, 3, 4, 6, 5];
@@ -106,6 +106,8 @@ async function initializeAccount() {
   const sb = $('#sb'), accountButton = $('#account-button'), ranking = $('#draw-ranking');
   sb.oncancel = event => { if (document.body.classList.contains('entry-locked')) event.preventDefault() };
   const entryHeading = sb.querySelector('.entry-heading');
+  const nicknameLimit = 8;
+  const limitNickname = value => value.slice(0, nicknameLimit).replace(/[\uD800-\uDBFF]$/, '');
   const typedName = () => sb.querySelector('#entry-name')?.value || '';
   function showError(message) {
     sb.replaceChildren(h('p', {}, message), h('button', {class:'mini', onclick:()=>location.reload()}, '다시 시도'));
@@ -116,9 +118,9 @@ async function initializeAccount() {
   firebase.initializeApp({ apiKey: 'AIzaSyAgUMzJkC3ddFWGtDIPhpqBiLOLbBhRO4w', authDomain: 'gameroom-cp2.firebaseapp.com', databaseURL: 'https://gameroom-cp2-default-rtdb.firebaseio.com', projectId: 'gameroom-cp2', appId: '1:603144441575:web:fcdb70b86577c2d24cdc42' });
   const auth = firebase.auth(), rdb = firebase.database();
   let uid = null, host = false, players = [], awards = {}, open = false, pend = {}, nickEdit = false, rs = {}, shown = '', dis = false, loginForm = false;
-  let playersReady = false, awardsReady = false, account = null, snapshot = null, loginPending = false;
+  let playersReady = false, awardsReady = false, account = null, snapshot = null, loginPending = false, needEntry = false;
   const snapshotKey = '_drawStandings';
-  sb.onclose = () => { open = nickEdit = loginForm = false };
+  sb.onclose = () => { open = nickEdit = loginForm = false; if (document.body.classList.contains('entry-locked') && !sb.open) { sb.showModal(); draw() } };
   accountButton.onclick = () => { open = true; draw(); if (!sb.open) sb.showModal() };
   function badge() { document.querySelectorAll('.hb').forEach(e => e.remove()); if (host) { const t = document.querySelector('.top-actions'); t && t.prepend(h('span', { class: 'hb', title: '진행자 화면' }, '👑 진행자')) } }
   await new Promise(res => {
@@ -134,8 +136,21 @@ async function initializeAccount() {
   const frozenRows = () => Object.values(snapshot?.rows || {}).sort(byRank);
   const me = () => players.find(p => p.id === uid);
   const save = (p, d) => p.then(d || (() => { })).catch(() => alert('저장하지 못했어요. 진행자 로그인 상태를 확인해 주세요.'));
-  function resetScores() { if (!confirm('모든 게임의 점수를 초기화할까요?')) return; const changes = Object.fromEntries(Object.keys(awards).map(key => [key, null])); save(rdb.ref('awards').update(changes), () => { pend = {} }) }
+  function resetScores() { if (!confirm('모든 게임의 점수를 초기화할까요?\n확정된 추첨 순위도 함께 삭제돼요.')) return; const changes = Object.fromEntries([...Object.keys(awards), snapshotKey].map(key => [key, null])); save(rdb.ref('awards').update(changes), () => { pend = {} }) }
   function resetPlayers() { if (!confirm('모든 참가자의 접속 기록(닉네임)과 점수를 초기화할까요?\n확정된 추첨 순위도 삭제되며 참가자는 닉네임을 다시 입력해야 해요.')) return; const changes = {awards:null}; players.forEach(p => changes['players/'+p.id] = null); save(rdb.ref().update(changes), () => { pend = {}; open = false }) }
+  function logoutAndReset() {
+    if (!confirm('로그아웃하면 게임 진행 내용과 모든 참여자 정보가 초기화돼요.\n계속할까요?')) return;
+    save(rdb.ref().update({ awards: null, players: null }), () => {
+      pend = {}; rs = {}; open = nickEdit = loginForm = false; finished = false; visited = false;
+      $('.menu-head h1').textContent = '오늘의 첫 게임은?';
+      sb.close(); auth.signOut();
+    });
+  }
+  const ICONS = {
+    close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    logout: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9"/></svg>'
+  };
+  const iconButton = (label, svg, fn) => { const b = h('button', { type: 'button', class: 'icon-btn', 'aria-label': label, title: label, onclick: fn }); b.innerHTML = svg; return b };
   luckyDraw.start = async () => {
     if (!host || !playersReady || !awardsReady || !luckyDraw.ready || luckyDraw.pending || snapshot || games[active]?.[0] !== 'draw') return;
     luckyDraw.pending = true;
@@ -183,6 +198,7 @@ async function initializeAccount() {
   function draw() {
     if (!uid || !playersReady) return;
     const m = me(), admitted = host || !!m;
+    if (!admitted) needEntry = true; else if (needEntry) { needEntry = false; if (location.hash && location.hash !== '#menu') location.hash = 'menu' }
     document.body.classList.toggle('entry-locked', !admitted);
     accountButton.hidden = !admitted;
     if (!admitted && !sb.open) sb.showModal();
@@ -198,6 +214,7 @@ async function initializeAccount() {
     const actions = h('div',{class:'account-actions'});
     const close = () => { open = loginForm = nickEdit = false; sb.close() };
     const login = () => { loginForm=true; draw() };
+    const loginButton = () => h('button',{type:'button',class:'host-login',onclick:login},'진행자 로그인');
     if (loginForm) {
       const email = h('input',{type:'email',autocomplete:'username',placeholder:'이메일','aria-label':'이메일'});
       const password = h('input',{type:'password',autocomplete:'current-password',placeholder:'비밀번호','aria-label':'비밀번호'});
@@ -207,7 +224,7 @@ async function initializeAccount() {
         try {
           const {user} = await auth.signInWithEmailAndPassword(email.value.trim(),password.value);
           if (user.uid !== HOST_UID) {
-            const fallback = String(user.displayName || '참여자').slice(0,12);
+            const fallback = limitNickname(String(user.displayName || '참여자'));
             await rdb.ref('players/'+user.uid).transaction(record=>record?.nick ? record : {nick:fallback});
           }
           loginForm=open=false; draw();
@@ -219,13 +236,12 @@ async function initializeAccount() {
       actions.append(button('취소',()=>{loginForm=false;draw()}),button('로그인',submit,true));
       sb.append(h('h2',{},'계정 로그인'),fields,actions);
     } else if (!admitted || nickEdit) {
-      const input=h('input',{id:'entry-name',maxlength:12,placeholder:'닉네임 (12자 이내)',value:draft || m?.nick || ''});
-      const submit=()=>{const nick=input.value.trim(); if (!nick) { input.focus();return }
+      const input=h('input',{id:'entry-name','aria-label':'닉네임',maxlength:nicknameLimit,placeholder:'닉네임 (8자 이내)',value:limitNickname(draft || m?.nick || '')});
+      const submit=()=>{const nick=limitNickname(input.value.trim()); if (!nick) { input.focus();return }
         save(rdb.ref('players/'+uid).set({nick}),()=>{nickEdit=false;draw()})};
       input.onkeydown=e=>{if(e.key==='Enter' && !e.isComposing) submit()};
-      fields.append(h('label',{for:'entry-name'},'닉네임'),input,button(m?'변경':'입장',submit,true));
-      if (!m) fields.append(button('진행자 로그인',login));
-      else actions.append(button('닫기',close));
+      fields.append(h('div',{class:'nickname-row'},input,button(m?'변경':'입장',submit,true)));
+      if (!m) fields.append(loginButton());
       if (!admitted) sb.append(entryHeading);
       sb.append(fields,actions); input.focus();
     } else if (open) {
@@ -233,10 +249,13 @@ async function initializeAccount() {
       sb.append(h('h2',{},host?'👑 진행자 · 참가자 '+players.length+'명':m.nick+' · '+score(uid)+'점 · '+rank+'위'));
       rows.forEach((p,i)=>sb.append(h('div',{class:'row'},h('span',{},(i+1)+'. '+p.nick+(p.id===uid?' (나)':'')),h('b',{class:'score'},score(p.id)+'점'))));
       if (host) actions.append(button('점수 초기화',resetScores),button('접속 기록 초기화',resetPlayers));
-      else actions.append(button('닉네임 변경',()=>{nickEdit=true;draw()}),button('진행자 로그인',login));
-      if (host || !account.isAnonymous) actions.append(button('로그아웃',()=>{close();auth.signOut()}));
-      actions.append(button('닫기',close)); sb.append(actions);
+      else actions.append(button('닉네임 변경',()=>{nickEdit=true;draw()}),loginButton());
+      sb.append(actions);
     }
+    sb.classList.toggle('has-tools', admitted);
+    if (admitted) sb.append(h('div', { class: 'account-tools' },
+      ...(mode === 'profile' && (host || !account.isAnonymous) ? [iconButton('로그아웃', ICONS.logout, () => host ? logoutAndReset() : (close(), auth.signOut()))] : []),
+      iconButton('닫기', ICONS.close, close)));
   }
   function chips(sel, toggle) { const w = h('div', { class: 'chips' }); currentRows().forEach(p => w.append(h('button', { class: 'mini' + (sel.has(p.id) ? ' on' : ''), onclick: () => toggle(p.id) }, p.nick + ' (' + score(p.id) + ')'))); return w }
   function drawAward() {

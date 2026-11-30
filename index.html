@@ -11,8 +11,11 @@
   <dialog id="sb" aria-label="참여자 메뉴">
     <h2 class="entry-heading">🎮 닉네임을 입력하고 게임에 참여해 보세요! 🎮</h2>
     <div class="account-fields">
-    <label for="entry-name">닉네임</label><input id="entry-name" maxlength="12" placeholder="닉네임 (12자 이내)">
-    <button class="mini on" disabled>입장</button><button class="mini" disabled>진행자 로그인</button>
+      <div class="nickname-row">
+        <input id="entry-name" aria-label="닉네임" maxlength="8" placeholder="닉네임 (8자 이내)">
+        <button class="mini on" disabled>입장</button>
+      </div>
+      <button type="button" class="host-login" disabled>진행자 로그인</button>
   </div></dialog>
   <button type="button" id="account-button" aria-label="참여자 메뉴 열기" aria-haspopup="dialog" hidden>
     <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -22,7 +25,7 @@
   </button>
   
   <header>
-    <a class="brand" href="#menu"><span class="mark" aria-hidden="true">👾</span>CP2 GAME ROOM</a>
+    <a class="brand" href="#menu"><span class="mark" aria-hidden="true">👾</span><span class="brand-text">CP2 GAME ROOM</span></a>
     <div class="top-actions"><a class="home-link" href="#menu" hidden>← 게임 선택</a><button class="full" id="full">전체화면</button></div>
   </header>
   <main>
