@@ -2612,7 +2612,7 @@ main {
   #sb:has(.entry-heading) input:focus-visible { outline: 2px solid var(--hud); outline-offset: 2px }
   #sb .account-fields { display: grid; gap: var(--space-10) }
   #sb .account-fields input { width: 100% }
-  #sb .nickname-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-8); align-items: stretch }
+  #sb .nickname-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); align-items: stretch }
   #sb .nickname-row input { min-width: 0 }
   #sb .host-login {
     justify-self: center; padding: var(--space-6) var(--space-8); border: 0;
